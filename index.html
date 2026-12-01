@@ -141,6 +141,8 @@ let state = loadState();
 let page = "study";
 let kanjiData = [];
 let vocabData = [];
+let grammarData = [];
+let grammarLoaded = false;
 let currentCard = null;
 let revealed = false;
 let sessionQueue = [];
@@ -643,20 +645,102 @@ function showLibrary() {
   updateResults();
 }
 
-  function showGrammar() {
-  document.getElementById("app").innerHTML = `
-    <h1>Grammar</h1>
-    <p class="subtitle">
-      Study Japanese grammar from JLPT N5 to N1.
-    </p>
+ async function showGrammar() {
+
+  const app = document.getElementById("app");
+
+  app.innerHTML = `
     <div class="empty">
-      <h2>Grammar section</h2>
-      <p>Grammar database connection is coming next!</p>
-      <p class="note">
-        Your existing Kanji and Vocabulary sections are unchanged.
-      </p>
+      <h2>Loading N5 grammar...</h2>
+      <p>Please wait a moment.</p>
     </div>
   `;
+
+  try {
+
+    if (!grammarLoaded) {
+
+      const response = await fetch("./data/grammar/n5.json");
+
+      if (!response.ok) {
+        throw new Error("Could not load the N5 grammar database.");
+      }
+
+      const loadedData = await response.json();
+
+      if (!Array.isArray(loadedData)) {
+        throw new Error("The grammar database has an invalid format.");
+      }
+
+      grammarData = loadedData;
+      grammarLoaded = true;
+
+    }
+
+    if (page !== "grammar") return;
+
+    app.innerHTML = `
+      <h1>Grammar</h1>
+
+      <p class="subtitle">
+        Your Japanese grammar learning library.
+      </p>
+
+      <div class="stats">
+        <div class="stat">
+          <strong>${grammarData.length}</strong>
+          <span>N5 grammar points loaded</span>
+        </div>
+      </div>
+
+      <h2>N5 Grammar Preview</h2>
+
+      <div class="list">
+
+        ${grammarData.slice(0, 3).map(item => `
+
+          <div class="kanji-row" style="display:block">
+
+            <div class="deck-label">JLPT N5</div>
+
+            <h2>${escapeHTML(item.pattern || "")}</h2>
+
+            <p>${escapeHTML(item.meaning || "")}</p>
+
+            <p class="note">
+              <strong>Formation:</strong>
+              ${escapeHTML(item.formation || "Not provided")}
+            </p>
+
+          </div>
+
+        `).join("")}
+
+      </div>
+
+      <p class="note">
+        Showing the first three grammar points as a database test.
+      </p>
+    `;
+
+  } catch (error) {
+
+    if (page !== "grammar") return;
+
+    app.innerHTML = `
+      <div class="empty">
+        <h2>Grammar database loading problem</h2>
+        <p>${escapeHTML(error.message)}</p>
+        <button class="primary" onclick="showGrammar()">
+          Try again
+        </button>
+      </div>
+    `;
+
+    console.error("Grammar database error:", error);
+
+  }
+
 }
   
 function showProgress() {
