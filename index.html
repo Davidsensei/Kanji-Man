@@ -117,6 +117,7 @@ footer { text-align:center; color:#72788d; font-size:11px; padding:20px; }
 <nav>
   <button class="active" data-page="study">Study</button>
   <button data-page="library">Library</button>
+  <button data-page="grammar">Grammar</button>
   <button data-page="progress">Progress</button>
   <button data-page="settings">Settings</button>
 </nav>
@@ -433,6 +434,7 @@ function render() {
 
   if (page === "study") showStudy();
   if (page === "library") showLibrary();
+  if (page === "grammar") showGrammar();
   if (page === "progress") showProgress();
   if (page === "settings") showSettings();
 }
@@ -641,6 +643,22 @@ function showLibrary() {
   updateResults();
 }
 
+  function showGrammar() {
+  document.getElementById("app").innerHTML = `
+    <h1>Grammar</h1>
+    <p class="subtitle">
+      Study Japanese grammar from JLPT N5 to N1.
+    </p>
+    <div class="empty">
+      <h2>Grammar section</h2>
+      <p>Grammar database connection is coming next!</p>
+      <p class="note">
+        Your existing Kanji and Vocabulary sections are unchanged.
+      </p>
+    </div>
+  `;
+}
+  
 function showProgress() {
   const learned = kanjiData.filter(
     kanji => cardState(kanji.character).seen
