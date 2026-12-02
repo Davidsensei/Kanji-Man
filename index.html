@@ -645,8 +645,155 @@ function showLibrary() {
   updateResults();
 }
 
-async function showGrammar(
-  
+async function showGrammar() {
+  const app = document.getElementById("app");
+
+  app.innerHTML = `
+    <div class="empty">
+      <h2>Loading N5 grammar...</h2>
+      <p>Please wait a moment.</p>
+    </div>
+  `;
+
+  try {
+    if (!grammarLoaded) {
+      const response = await fetch("./data/grammar/n5.json");
+
+      if (!response.ok) {
+        throw new Error("Could not load the N5 grammar database.");
+      }
+
+      const loadedData = await response.json();
+
+      if (!Array.isArray(loadedData)) {
+        throw new Error("The grammar database has an invalid format.");
+      }
+
+      grammarData = loadedData;
+      grammarLoaded = true;
+    }
+
+    if (page !== "grammar") return;
+
+    app.innerHTML = `
+      <h1>Grammar Library</h1>
+      <p class="subtitle">
+        Browse and explore all your N5 grammar points.
+      </p>
+
+      <div class="stats">
+        <div class="stat">
+          <strong>${grammarData.length}</strong>
+          <span>N5 grammar points</span>
+        </div>
+      </div>
+
+      <input
+        id="grammarSearch"
+        type="search"
+        placeholder="Search grammar, meaning or Japanese..."
+        style="width:100%;padding:13px;margin-bottom:16px;background:var(--panel2);color:var(--text);border:1px solid #41465a;border-radius:10px;font:inherit"
+      >
+
+      <div class="list" id="grammarResults"></div>
+    `;
+
+    const search = document.getElementById("grammarSearch");
+    const results = document.getElementById("grammarResults");
+
+    function updateResults() {
+      const query = search.value.trim().toLowerCase();
+
+      const filtered = grammarData.filter(item => {
+        const searchable = [
+          item.pattern,
+          item.romaji,
+          item.meaning,
+          item.formation,
+          item.notes,
+          ...(item.tags || []),
+          ...(item.examples || []).flatMap(example => [
+            example.ja,
+            example.furigana,
+            example.en
+          ])
+        ].join(" ").toLowerCase();
+
+        return searchable.includes(query);
+      });
+
+      results.innerHTML = filtered.map(item => `
+        <details class="kanji-row"
+          style="display:block;cursor:pointer">
+
+          <summary style="list-style-position:inside">
+            <span class="deck-label">N5 Grammar</span>
+
+            <h2 style="margin:10px 0 5px">
+              ${escapeHTML(item.pattern || "")}
+            </h2>
+
+            <p style="margin:5px 0">
+              ${escapeHTML(item.meaning || "")}
+            </p>
+          </summary>
+
+          <div style="border-top:1px solid #383d50;margin-top:14px;padding-top:12px">
+
+            <p class="note">
+              <strong>Formation:</strong>
+              ${escapeHTML(item.formation || "Not provided")}
+            </p>
+
+            ${item.notes ? `
+              <p class="note">
+                <strong>Notes:</strong>
+                ${escapeHTML(item.notes)}
+              </p>
+            ` : ""}
+
+            <h3>Examples</h3>
+
+            ${(item.examples || []).map(example => `
+              <div style="margin:12px 0;padding:12px;background:var(--panel2);border-radius:10px">
+
+                <p style="font-size:19px;line-height:2;margin:0 0 6px">
+                  ${formatFurigana(example.furigana || example.ja || "")}
+                </p>
+
+                <p class="note" style="margin:0">
+                  ${escapeHTML(example.en || "")}
+                </p>
+
+              </div>
+            `).join("")}
+
+          </div>
+        </details>
+      `).join("") || `
+        <div class="empty">No matching grammar points found.</div>
+      `;
+    }
+
+    updateResults();
+    search.addEventListener("input", updateResults);
+
+  } catch (error) {
+    if (page !== "grammar") return;
+
+    app.innerHTML = `
+      <div class="empty">
+        <h2>Grammar database loading problem</h2>
+        <p>${escapeHTML(error.message)}</p>
+        <button class="primary" onclick="showGrammar()">
+          Try again
+        </button>
+      </div>
+    `;
+
+    console.error("Grammar database error:", error);
+  }
+}
 function showProgress() {
   const learned = kanjiData.filter(
     kanji => cardState(kanji.character).seen
