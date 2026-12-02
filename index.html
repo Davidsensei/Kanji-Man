@@ -118,6 +118,7 @@ footer { text-align:center; color:#72788d; font-size:11px; padding:20px; }
   <button class="active" data-page="study">Study</button>
   <button data-page="library">Library</button>
   <button data-page="grammar">Grammar</button>
+  <button data-page="grammar-study">Grammar Study</button>
   <button data-page="progress">Progress</button>
   <button data-page="settings">Settings</button>
 </nav>
@@ -133,6 +134,8 @@ const defaultState = {
   dailyNewCountByDeck: {},
   cards: {},
   history: [],
+  grammarCards: {},
+  grammarHistory: [],
   activeDeck: "N3",
   showFurigana: true
 };
@@ -191,6 +194,8 @@ function loadState() {
       ...saved,
       cards: saved.cards || {},
       history: saved.history || [],
+      grammarCards: saved.grammarCards || {},
+      grammarHistory: saved.grammarHistory || [],
       dailyNewCountByDeck: saved.dailyNewCountByDeck || {},
       reviewedTodayByDeck: saved.reviewedTodayByDeck || {}
     };
@@ -426,7 +431,92 @@ if (
 state.reviewedTodayByDeck[deck].count++;
   startCard();
 }
+// GRAMMAR STUDY SYSTEM
 
+let currentGrammarCard = null;
+let grammarSessionQueue = [];
+let grammarRevealed = false;
+
+function grammarCardState(id) {
+  return state.grammarCards[id] || {
+    reps: 0,
+    interval: 0,
+    due: 0,
+    seen: false
+  };
+}
+
+function grammarDueCards() {
+  const now = Date.now();
+
+  return grammarData.filter(item => {
+    const s = grammarCardState(item.id);
+    return s.seen && s.due <= now;
+  });
+}
+
+function grammarNewCards() {
+  return grammarData
+    .filter(item => !grammarCardState(item.id).seen)
+    .slice(0, state.dailyNew);
+}
+
+function makeGrammarQueue() {
+  grammarSessionQueue = [
+    ...grammarDueCards(),
+    ...grammarNewCards()
+  ];
+}
+
+function startGrammarCard() {
+  currentGrammarCard = grammarSessionQueue.shift() || null;
+  grammarRevealed = false;
+  render();
+}
+
+function rateGrammarCard(rating) {
+  if (!currentGrammarCard) return;
+
+  const id = currentGrammarCard.id;
+  const s = grammarCardState(id);
+  const isNew = !s.seen;
+  const now = Date.now();
+
+  if (rating === "again") {
+    s.interval = 0;
+    s.due = now + 10 * 60 * 1000;
+    grammarSessionQueue.push(currentGrammarCard);
+
+  } else if (rating === "hard") {
+    s.interval = s.seen
+      ? Math.max(1, Math.ceil(s.interval * 1.2))
+      : 1;
+
+    s.due = now + s.interval * 86400000;
+    s.reps += 1;
+    s.seen = true;
+
+  } else {
+    s.interval = s.seen
+      ? Math.max(4, Math.ceil(s.interval * 2.2))
+      : 4;
+
+    s.due = now + s.interval * 86400000;
+    s.reps += 1;
+    s.seen = true;
+  }
+
+  state.grammarCards[id] = s;
+
+  state.grammarHistory.push({
+    id,
+    rating,
+    date: now
+  });
+
+  saveState();
+  startGrammarCard();
+}
 function render() {
   document.querySelectorAll("nav button").forEach(button => {
     button.classList.toggle("active", button.dataset.page === page);
@@ -437,6 +527,7 @@ function render() {
   if (page === "study") showStudy();
   if (page === "library") showLibrary();
   if (page === "grammar") showGrammar();
+  if (page === "grammar-study") showGrammarStudy();
   if (page === "progress") showProgress();
   if (page === "settings") showSettings();
 }
