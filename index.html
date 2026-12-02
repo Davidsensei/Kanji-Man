@@ -885,6 +885,142 @@ async function showGrammar() {
     console.error("Grammar database error:", error);
   }
 }
+  
+async function showGrammarStudy() {
+  const app = document.getElementById("app");
+
+  app.innerHTML = `
+    <div class="empty">
+      <h2>Loading Grammar Study...</h2>
+    </div>
+  `;
+
+  try {
+    if (!grammarLoaded) {
+      const response = await fetch("./data/grammar/n5.json");
+
+      if (!response.ok) {
+        throw new Error("Could not load the N5 grammar database.");
+      }
+
+      const loadedData = await response.json();
+
+      if (!Array.isArray(loadedData)) {
+        throw new Error("The grammar database has an invalid format.");
+      }
+
+      grammarData = loadedData;
+      grammarLoaded = true;
+    }
+
+    if (page !== "grammar-study") return;
+
+    if (
+      !currentGrammarCard ||
+      (!grammarSessionQueue.length && !grammarRevealed)
+    ) {
+      makeGrammarQueue();
+      currentGrammarCard = grammarSessionQueue.shift() || null;
+      grammarRevealed = false;
+    }
+
+    if (!currentGrammarCard) {
+      app.innerHTML = `
+        <h1>Grammar Study</h1>
+        <div class="empty">
+          <h2>All caught up!</h2>
+          <p>There are no grammar points due for review right now.</p>
+          <p class="note">Come back later for your next review session.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const item = currentGrammarCard;
+
+    app.innerHTML = `
+      <h1>Grammar Study</h1>
+      <p class="subtitle">N5 Grammar Review</p>
+
+      <div class="stats">
+        <div class="stat">
+          <strong>${grammarDueCards().length}</strong>
+          <span>Due</span>
+        </div>
+        <div class="stat">
+          <strong>${grammarNewCards().length}</strong>
+          <span>New</span>
+        </div>
+        <div class="stat">
+          <strong>${item.reps || grammarCardState(item.id).reps}</strong>
+          <span>Reviews</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <span class="deck-label">N5 Grammar</span>
+
+        <h2 style="font-size:32px;margin:20px 0 8px">
+          ${escapeHTML(item.pattern || "")}
+        </h2>
+
+        <p class="note">${escapeHTML(item.romaji || "")}</p>
+
+        ${grammarRevealed ? `
+          <div class="answer">
+            <h3>Meaning</h3>
+            <p>${escapeHTML(item.meaning || "")}</p>
+
+            <h3>Formation</h3>
+            <p>${escapeHTML(item.formation || "Not provided")}</p>
+
+            ${item.notes ? `
+              <h3>Notes</h3>
+              <p>${escapeHTML(item.notes)}</p>
+            ` : ""}
+
+            <h3>Examples</h3>
+
+            ${(item.examples || []).map(example => `
+              <div style="margin:12px 0;padding:12px;background:var(--panel2);border-radius:10px">
+                <p style="font-size:19px;line-height:2;margin:0 0 6px">
+                  ${formatFurigana(example.furigana || example.ja || "")}
+                </p>
+                <p class="note" style="margin:0">
+                  ${escapeHTML(example.en || "")}
+                </p>
+              </div>
+            `).join("")}
+          </div>
+
+          <div class="ratings">
+            <button class="again" onclick="rateGrammarCard('again')">Again</button>
+            <button class="hard" onclick="rateGrammarCard('hard')">Hard</button>
+            <button class="good" onclick="rateGrammarCard('good')">Good</button>
+          </div>
+        ` : `
+          <button class="primary" onclick="grammarRevealed = true; render()">
+            Show Answer
+          </button>
+        `}
+      </div>
+    `;
+
+  } catch (error) {
+    if (page !== "grammar-study") return;
+
+    app.innerHTML = `
+      <div class="empty">
+        <h2>Grammar Study loading problem</h2>
+        <p>${escapeHTML(error.message)}</p>
+        <button class="primary" onclick="showGrammarStudy()">Try again</button>
+      </div>
+    `;
+
+    console.error("Grammar Study error:", error);
+  }
+}
+  
 function showProgress() {
   const learned = kanjiData.filter(
     kanji => cardState(kanji.character).seen
