@@ -455,7 +455,7 @@ function grammarDueCards() {
 
   return grammarData.filter(item => {
     const s = grammarCardState(item.id);
-    return s.seen && s.due <= now;
+    return (s.seen || s.again) && s.due <= now;
   });
 }
 
@@ -480,7 +480,7 @@ function grammarNewCards() {
   );
 
   return grammarData
-    .filter(item => !grammarCardState(item.id).seen)
+    .filter(item => !grammarCardState(item.id).seen && !grammarCardState(item.id).again)
     .slice(0, remaining);
 }
 
@@ -506,6 +506,7 @@ function rateGrammarCard(rating) {
   const now = Date.now();
 
   if (rating === "again") {
+    s.again = true;
     s.interval = 0;
     s.due = now + 10 * 60 * 1000;
     grammarSessionQueue.push(currentGrammarCard);
@@ -520,6 +521,7 @@ function rateGrammarCard(rating) {
 
     s.due = now + s.interval * 86400000;
     s.reps += 1;
+    s.again = false;
     s.seen = true;
 
   } else {
@@ -532,6 +534,7 @@ function rateGrammarCard(rating) {
 
     s.due = now + s.interval * 86400000;
     s.reps += 1;
+    s.again = false;
     s.seen = true;
   }
 
@@ -944,10 +947,7 @@ async function showGrammarStudy() {
 
     if (page !== "grammar-study") return;
 
-    if (
-      !currentGrammarCard ||
-      (!grammarSessionQueue.length && !grammarRevealed)
-    ) {
+   if (!currentGrammarCard) {
       makeGrammarQueue();
       currentGrammarCard = grammarSessionQueue.shift() || null;
       grammarRevealed = false;
