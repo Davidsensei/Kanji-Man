@@ -136,8 +136,9 @@ const defaultState = {
   history: [],
   grammarCards: {},
   grammarHistory: [],
-  grammarDailyNewCount: 0,
-  grammarDailyNewDate: "",
+  grammarDailyNewCountByLevel: {},
+  grammarDailyNewDateByLevel: {},
+  activeGrammarLevel: "N5",
   activeDeck: "N3",
   showFurigana: true
 };
@@ -148,6 +149,7 @@ let kanjiData = [];
 let vocabData = [];
 let grammarData = [];
 let grammarLoaded = false;
+let grammarLoadedLevel = "";
 let currentCard = null;
 let revealed = false;
 let sessionQueue = [];
@@ -441,8 +443,48 @@ let currentGrammarCard = null;
 let grammarSessionQueue = [];
 let grammarRevealed = false;
 
+async function loadGrammarDatabase(level = state.activeGrammarLevel) {
+  if (grammarLoaded && grammarLoadedLevel === level) {
+    return;
+  }
+
+  const response = await fetch(
+    `./data/grammar/${level.toLowerCase()}.json`
+  );
+
+  if (!response.ok) {
+    throw new Error(`Could not load the ${level} grammar database.`);
+  }
+
+  const loadedData = await response.json();
+
+  if (!Array.isArray(loadedData)) {
+    throw new Error("The grammar database has an invalid format.");
+  }
+
+  grammarData = loadedData;
+  grammarLoaded = true;
+  grammarLoadedLevel = level;
+}
+
+function grammarCardKey(id) {
+  return `${state.activeGrammarLevel}_${id}`;
+}
+
 function grammarCardState(id) {
-  return state.grammarCards[id] || {
+  const key = grammarCardKey(id);
+
+  // Preserve existing N5 progress
+  if (
+    state.activeGrammarLevel === "N5" &&
+    state.grammarCards[id] &&
+    !state.grammarCards[key]
+  ) {
+    state.grammarCards[key] = state.grammarCards[id];
+    delete state.grammarCards[id];
+  }
+
+  return state.grammarCards[key] || {
     reps: 0,
     interval: 0,
     due: 0,
@@ -464,9 +506,11 @@ function resetGrammarDailyCountIfNeeded() {
   const today =
     `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
-  if (state.grammarDailyNewDate !== today) {
-    state.grammarDailyNewDate = today;
-    state.grammarDailyNewCount = 0;
+  const level = state.activeGrammarLevel;
+
+  if (state.grammarDailyNewDateByLevel[level] !== today) {
+    state.grammarDailyNewDateByLevel[level] = today;
+    state.grammarDailyNewCountByLevel[level] = 0;
     saveState();
   }
 }
@@ -474,11 +518,11 @@ function resetGrammarDailyCountIfNeeded() {
 function grammarNewCards() {
   resetGrammarDailyCountIfNeeded();
 
-  const remaining = Math.max(
-    0,
-    state.dailyNew - state.grammarDailyNewCount
-  );
-
+const remaining = Math.max(
+  0,
+  state.dailyNew - (state.grammarDailyNewCountByLevel[state.activeGrammarLevel] || 0)
+);
+  
   return grammarData
     .filter(item => !grammarCardState(item.id).seen && !grammarCardState(item.id).again)
     .slice(0, remaining);
@@ -512,9 +556,12 @@ function rateGrammarCard(rating) {
     grammarSessionQueue.push(currentGrammarCard);
 
   } else if (rating === "hard") {
-    if (!s.seen) {
-      state.grammarDailyNewCount += 1;
-    }
+   resetGrammarDailyCountIfNeeded();
+
+if (!s.seen) {
+  state.grammarDailyNewCountByLevel[state.activeGrammarLevel] =
+    (state.grammarDailyNewCountByLevel[state.activeGrammarLevel] || 0) + 1;
+}
     s.interval = s.seen
       ? Math.max(1, Math.ceil(s.interval * 1.2))
       : 1;
@@ -525,9 +572,12 @@ function rateGrammarCard(rating) {
     s.seen = true;
 
   } else {
-    if (!s.seen) {
-      state.grammarDailyNewCount += 1;
-    }
+   resetGrammarDailyCountIfNeeded();
+
+if (!s.seen) {
+  state.grammarDailyNewCountByLevel[state.activeGrammarLevel] =
+    (state.grammarDailyNewCountByLevel[state.activeGrammarLevel] || 0) + 1;
+}
     s.interval = s.seen
       ? Math.max(4, Math.ceil(s.interval * 2.2))
       : 4;
@@ -538,7 +588,7 @@ function rateGrammarCard(rating) {
     s.seen = true;
   }
 
-  state.grammarCards[id] = s;
+  state.grammarCards[grammarCardKey(id)] = s;
 
   state.grammarHistory.push({
     id,
@@ -779,37 +829,32 @@ async function showGrammar() {
   `;
 
   try {
-    if (!grammarLoaded) {
-      const response = await fetch("./data/grammar/n5.json");
-
-      if (!response.ok) {
-        throw new Error("Could not load the N5 grammar database.");
-      }
-
-      const loadedData = await response.json();
-
-      if (!Array.isArray(loadedData)) {
-        throw new Error("The grammar database has an invalid format.");
-      }
-
-      grammarData = loadedData;
-      grammarLoaded = true;
-    }
+  await loadGrammarDatabase();
 
     if (page !== "grammar") return;
 
     app.innerHTML = `
-      <h1>Grammar Library</h1>
-      <p class="subtitle">
-        Browse and explore all your N5 grammar points.
-      </p>
+     <h1>Grammar Library</h1>
+<p class="subtitle">
+  Browse and explore all your ${state.activeGrammarLevel} grammar points.
+</p>
 
-      <div class="stats">
-        <div class="stat">
-          <strong>${grammarData.length}</strong>
-          <span>N5 grammar points</span>
-        </div>
-      </div>
+<div class="stats">
+  <div class="stat">
+    <strong>${grammarData.length}</strong>
+    <span>${state.activeGrammarLevel} grammar points</span>
+  </div>
+</div>
+
+        <select id="grammarLevel"
+        style="width:100%;padding:13px;margin-bottom:16px;background:var(--panel2);color:var(--text);border:1px solid #41465a;border-radius:10px;font:inherit">
+
+        <option value="N5" ${state.activeGrammarLevel === "N5" ? "selected" : ""}>JLPT N5</option>
+        <option value="N4" ${state.activeGrammarLevel === "N4" ? "selected" : ""}>JLPT N4</option>
+        <option value="N3" ${state.activeGrammarLevel === "N3" ? "selected" : ""}>JLPT N3</option>
+        <option value="N2" ${state.activeGrammarLevel === "N2" ? "selected" : ""}>JLPT N2</option>
+        <option value="N1" ${state.activeGrammarLevel === "N1" ? "selected" : ""}>JLPT N1</option>
+      </select>
 
       <input
         id="grammarSearch"
@@ -823,6 +868,21 @@ async function showGrammar() {
 
     const search = document.getElementById("grammarSearch");
     const results = document.getElementById("grammarResults");
+
+    const levelSelect = document.getElementById("grammarLevel");
+
+levelSelect.addEventListener("change", async () => {
+  state.activeGrammarLevel = levelSelect.value;
+  saveState();
+
+  currentGrammarCard = null;
+  grammarSessionQueue = [];
+  grammarRevealed = false;
+
+  grammarLoaded = false;
+
+  await showGrammar();
+});
 
     function updateResults() {
       const query = search.value.trim().toLowerCase();
@@ -928,22 +988,7 @@ async function showGrammarStudy() {
   `;
 
   try {
-    if (!grammarLoaded) {
-      const response = await fetch("./data/grammar/n5.json");
-
-      if (!response.ok) {
-        throw new Error("Could not load the N5 grammar database.");
-      }
-
-      const loadedData = await response.json();
-
-      if (!Array.isArray(loadedData)) {
-        throw new Error("The grammar database has an invalid format.");
-      }
-
-      grammarData = loadedData;
-      grammarLoaded = true;
-    }
+   await loadGrammarDatabase();
 
     if (page !== "grammar-study") return;
 
@@ -969,8 +1014,17 @@ async function showGrammarStudy() {
 
     app.innerHTML = `
       <h1>Grammar Study</h1>
-      <p class="subtitle">N5 Grammar Review</p>
+      <p class="subtitle">${state.activeGrammarLevel} Grammar Review</p>
 
+      <select id="grammarStudyLevel"
+        style="width:100%;padding:13px;margin-bottom:16px;background:var(--panel2);color:var(--text);border:1px solid #41465a;border-radius:10px;font:inherit">
+
+        <option value="N5" ${state.activeGrammarLevel === "N5" ? "selected" : ""}>JLPT N5</option>
+        <option value="N4" ${state.activeGrammarLevel === "N4" ? "selected" : ""}>JLPT N4</option>
+        <option value="N3" ${state.activeGrammarLevel === "N3" ? "selected" : ""}>JLPT N3</option>
+        <option value="N2" ${state.activeGrammarLevel === "N2" ? "selected" : ""}>JLPT N2</option>
+        <option value="N1" ${state.activeGrammarLevel === "N1" ? "selected" : ""}>JLPT N1</option>
+      </select>
       <div class="stats">
         <div class="stat">
           <strong>${grammarDueCards().length}</strong>
@@ -1035,6 +1089,21 @@ async function showGrammarStudy() {
       </div>
     `;
 
+    const levelSelect = document.getElementById("grammarStudyLevel");
+
+    levelSelect.addEventListener("change", async () => {
+      state.activeGrammarLevel = levelSelect.value;
+      saveState();
+
+      currentGrammarCard = null;
+      grammarSessionQueue = [];
+      grammarRevealed = false;
+
+      grammarLoaded = false;
+
+      await showGrammarStudy();
+    });
+    
   } catch (error) {
     if (page !== "grammar-study") return;
 
