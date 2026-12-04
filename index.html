@@ -136,6 +136,7 @@ const defaultState = {
   history: [],
   grammarCards: {},
   grammarHistory: [],
+  grammarReviewedTodayByLevel: {},
   grammarDailyNewCountByLevel: {},
   grammarDailyNewDateByLevel: {},
   activeGrammarLevel: "N5",
@@ -200,6 +201,7 @@ function loadState() {
       history: saved.history || [],
       grammarCards: saved.grammarCards || {},
       grammarHistory: saved.grammarHistory || [],
+      grammarReviewedTodayByLevel: saved.grammarReviewedTodayByLevel || {},
       grammarDailyNewCount: saved.grammarDailyNewCount || 0,
       grammarDailyNewDate: saved.grammarDailyNewDate || "",
       dailyNewCountByDeck: saved.dailyNewCountByDeck || {},
@@ -501,6 +503,31 @@ function grammarDueCards() {
   });
 }
 
+function getGrammarReviewedTodayCount() {
+  const level = state.activeGrammarLevel;
+  const entry = state.grammarReviewedTodayByLevel[level];
+
+  if (!entry || entry.date !== todayKey()) return 0;
+
+  return entry.count || 0;
+}
+
+function recordGrammarReviewToday() {
+  const level = state.activeGrammarLevel;
+
+  if (
+    !state.grammarReviewedTodayByLevel[level] ||
+    state.grammarReviewedTodayByLevel[level].date !== todayKey()
+  ) {
+    state.grammarReviewedTodayByLevel[level] = {
+      date: todayKey(),
+      count: 0
+    };
+  }
+
+  state.grammarReviewedTodayByLevel[level].count++;
+}
+  
 function resetGrammarDailyCountIfNeeded() {
   const now = new Date();
   const today =
@@ -552,7 +579,7 @@ function rateGrammarCard(rating) {
   if (rating === "again") {
     s.again = true;
     s.interval = 0;
-    s.due = now + 10 * 60 * 1000;
+    s.due = now;
     grammarSessionQueue.push(currentGrammarCard);
 
   } else if (rating === "hard") {
@@ -595,7 +622,7 @@ if (!s.seen) {
     rating,
     date: now
   });
-
+  recordGrammarReviewToday();
   saveState();
   startGrammarCard();
 }
@@ -999,17 +1026,38 @@ async function showGrammarStudy() {
     }
 
     if (!currentGrammarCard) {
-      app.innerHTML = `
-        <h1>Grammar Study</h1>
-        <div class="empty">
-          <h2>All caught up!</h2>
-          <p>There are no grammar points due for review right now.</p>
-          <p class="note">Come back later for your next review session.</p>
-        </div>
-      `;
-      return;
-    }
+  app.innerHTML = `
+    <h1>Grammar Study</h1>
+    <select id="grammarStudyLevel"
+      style="width:100%;padding:13px;margin-bottom:16px;background:var(--panel2);color:var(--text);border:1px solid #41465a;border-radius:10px;font:inherit">
 
+      <option value="N5" ${state.activeGrammarLevel === "N5" ? "selected" : ""}>JLPT N5</option>
+      <option value="N4" ${state.activeGrammarLevel === "N4" ? "selected" : ""}>JLPT N4</option>
+      <option value="N3" ${state.activeGrammarLevel === "N3" ? "selected" : ""}>JLPT N3</option>
+      <option value="N2" ${state.activeGrammarLevel === "N2" ? "selected" : ""}>JLPT N2</option>
+      <option value="N1" ${state.activeGrammarLevel === "N1" ? "selected" : ""}>JLPT N1</option>
+    </select>
+
+    <div class="empty">
+      <h2>All caught up!</h2>
+      <p>There are no grammar points due for review right now.</p>
+      <p class="note">Come back later for your next review session.</p>
+    </div>
+  `;
+
+  const levelSelect = document.getElementById("grammarStudyLevel");
+  levelSelect.addEventListener("change", async () => {
+    state.activeGrammarLevel = levelSelect.value;
+    saveState();
+    currentGrammarCard = null;
+    grammarSessionQueue = [];
+    grammarRevealed = false;
+    grammarLoaded = false;
+    await showGrammarStudy();
+  });
+
+  return;
+}
     const item = currentGrammarCard;
 
     app.innerHTML = `
@@ -1034,10 +1082,10 @@ async function showGrammarStudy() {
           <strong>${grammarNewCards().length}</strong>
           <span>New</span>
         </div>
-        <div class="stat">
-          <strong>${item.reps || grammarCardState(item.id).reps}</strong>
-          <span>Reviews</span>
-        </div>
+      <div class="stat">
+         <strong>${getGrammarReviewedTodayCount()}</strong>
+         <span>Reviewed today</span>
+      </div>
       </div>
 
       <div class="card">
